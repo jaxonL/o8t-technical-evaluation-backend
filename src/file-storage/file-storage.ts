@@ -37,10 +37,32 @@ export interface FileStorage {
     listUploadedFiles(): Promise<string[]>;
 }
 
+type StoredFileKeyPrefix = `file:${string}:`;
+type StoredFileMetadataKey = `${StoredFileKeyPrefix}metadata`;
+type StoredFileChunkKey = `${StoredFileKeyPrefix}${number}`;
+
+// assumptions: StorageBackend.get, StorageBackend.getBuffer never throws
+
 @injectable()
 export class AppFileStorage implements FileStorage {
     constructor(@inject(StorageBackendToken) private backend: StorageBackend) {
         console.log('TODO: implement AppFileStorage', this.backend);
+    }
+
+    private getFileKeyPrefix(fileName: string): StoredFileKeyPrefix {
+        return `file:${fileName}:`;
+    }
+
+    private getFileMetadataKey(fileName: string): StoredFileMetadataKey {
+        return `${this.getFileKeyPrefix(fileName)}metadata`;
+    }
+
+    private getFileChunkKey(fileName: string, chunkIndex: number): StoredFileChunkKey {
+        if (chunkIndex < 0) {
+            // TODO: use out of bounds error
+            throw new Error('Chunk index must be non-negative.');
+        }
+        return `${this.getFileKeyPrefix(fileName)}${chunkIndex}`;
     }
 
     public async uploadFile(
