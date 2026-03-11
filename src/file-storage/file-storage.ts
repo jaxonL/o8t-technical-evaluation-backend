@@ -4,6 +4,7 @@ import { inject, injectable } from 'tsyringe';
 
 import { StorageBackend } from './storage-backend/storage-backend';
 import { StorageBackendToken } from '../ioc-tokens';
+import { computeChecksum, confirmNonNullChunks } from './helpers';
 
 export interface FileStorage {
     /**
@@ -37,6 +38,17 @@ export interface FileStorage {
     listUploadedFiles(): Promise<string[]>;
 }
 
+interface FileMetadata {
+    /** total file size in bytes */
+    size: number;
+    /** SHA-1 checksum of the full file */
+    checksum: string;
+    /** total number of chunks for this file */
+    chunkCount: number;
+    /** size of individual chunks; specified during upload */
+    chunkSize: number;
+}
+
 type StoredFileKeyPrefix = `file:${string}:`;
 type StoredFileMetadataKey = `${StoredFileKeyPrefix}metadata`;
 type StoredFileChunkKey = `${StoredFileKeyPrefix}${number}`;
@@ -67,16 +79,58 @@ export class AppFileStorage implements FileStorage {
 
     public async uploadFile(
         _fileStream: ReadableStream<Uint8Array> | ReadStream,
-        _fileName: string,
+        fileName: string,
         _chunkSize: number,
         _parallel: number
-    ): Promise<void> {}
+    ): Promise<void> {
+        const fileMetadataName = this.getFileMetadataKey(fileName);
+
+        // unhandled edge case: what if fileName already exists?
+        // for now, we don't need to clean stuff up, as we save the total chunk count
+
+        // get file size
+        // chunk name = fileName:<chunkIndex>
+
+        // upload fileMetadata
+        // process by chunks (in parallel or in sync)
+    }
 
     public async downloadFile(fileName: string, _parallel: number): Promise<Buffer> {
-        throw new Error(`File ${fileName} not found`);
+        const fileMetadataName = this.getFileMetadataKey(fileName);
+        const fileMetadataStr = await this.backend.get(fileMetadataName);
+        if (!fileMetadataStr) {
+            // file does not exist
+            throw new Error(`File ${fileName} not found`);
+        }
+
+        // TODO: do this in a more type-safe way
+        const fileMetadata = JSON.parse(fileMetadataStr) as FileMetadata;
+
+        // TODO(parallel): update to limit parallel requests
+        const chunkPromises = [];
+        for (let i = 0; i < fileMetadata.chunkCount; i++) {
+            const chunkName = this.getFileChunkKey(fileName, i);
+            // TODO: optimise chunk corruption detection by failing early here
+            chunkPromises.push(this.backend.getBuffer(chunkName));
+        }
+
+        const resolvedChunks = await Promise.all(chunkPromises);
+        if (!confirmNonNullChunks(resolvedChunks)) {
+            // TODO(integrity): throw specific error type
+            throw new Error(`File ${fileName} is corrupted.`);
+        }
+        // reconstruct the buffer only if chunk exists
+        const fullFile = Buffer.concat(resolvedChunks);
+        // confirm not corrupted
+        const computedChecksum = computeChecksum(fullFile);
+        if (computedChecksum !== fileMetadata.checksum) {
+            // TODO(integrity): throw specific error type
+            throw new Error(`File ${fileName} is corrupted.`);
+        }
+        return fullFile;
     }
 
     public async listUploadedFiles(): Promise<string[]> {
-        return [];
+        return this.backend.keys('file:*');
     }
 }

@@ -4,12 +4,16 @@
     -   [ ] check test suite
     -   requirements:
         -   [ ] files kept **in-memory** with "storage backend"
-        -   [ ] configurable key size (> 512mb)
+        -   [ ] configurable chunk size
         -   [ ] file integrity check through SHA-1
+        -   [ ] file integrity check on upload
+        -   [x] file integrity check on download
 
 ## secondary
 
 -   [ ] keep an eye out for improvements (API/interfaces + tradeoffs)
+-   [ ] integrity check - common error
+-   [ ] parallel request limit
 
 ## notes
 
@@ -20,3 +24,7 @@
 -   could be per-chunk checksum instead; to identify which chunk is corrupted (but not very useful if there's no way of recreating the corrupted chunk)
 
 -   decision to add a `metadata` object per file: tradeoff of extra constant space per file in exchange for O(chunkCount) fetch avoiding a scan + chunk size file validity + checksum saving
+
+-   would be nice to be able to specify type of retrieved document for the storagebackend (?) and wrapper functions for fetching metadata versus file if we decide on the file chunking details.
+
+-   `downloadFile` returns `Buffer` asynchronously -- assumption here is that all files fit in memory. if the file is too big, we'll need to stream it.
