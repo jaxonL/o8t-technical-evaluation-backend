@@ -1,29 +1,29 @@
 name: CI
 on:
-  push:
-    branches: [master, 'jaxon/feat/take-home-assessment']
-  pull_request:
-    branches: [master, 'jaxon/feat/take-home-assessment']
+    push:
+        branches: [master, 'jaxon/feat/take-home-assessment']
+    pull_request:
+        branches: [master, 'jaxon/feat/take-home-assessment']
 jobs:
-  ci-cd:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository code
-        uses: actions/checkout@v5
+    ci-cd:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out repository code
+              uses: actions/checkout@v5
 
-      - name: Setup node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: '.nvmrc'
-      
-      - name: Install dependencies
-        run: npm ci
-      
-      - name: Confirm formatting
-        run: npx prettier --check .
+            - name: Setup node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version-file: '.nvmrc'
 
-      - name: Build project
-        run: npm run build
+            - name: Install dependencies
+              run: npm ci
 
-      - name: Run tests
-        run: npm run test
+            - name: Confirm formatting
+              run: npx prettier --check .
+
+            - name: Build project
+              run: npm run build
+
+            - name: Run tests
+              run: npm run test
