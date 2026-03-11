@@ -23,6 +23,7 @@ If you do choose to use an LLM, make sure that you understand all code that you 
 prepared to speak to it
 
 Your submission will be evaluated on code style, best practices so consider the following as you work:
+
 -   Git commit history, clarity of commit messages
 -   How readable/maintainable code is
 -   Adherence to the style set out in the project scaffolding
@@ -41,11 +42,11 @@ The challenge here is to implement the internals of an API server that is capabl
 The API in question is already partially implemented, it is up to you in this challenge to finish the implementation.
 
 This problem is extracted and simplified from a real-life solution that has been implemented at omniscient.
-The requirements of that service are that files must be kept in-memory (never persisted) as the contain PHI.
+The requirements of that service are that files must be kept in-memory (never persisted) as the**y** contain PHI.
 At omnisicent, we've selected valkey for the in-memory storage backend.
 In this challenge is a test implementation of the "storage backend" that you will work with.
 
-In valkey, maximum key size is limited to 512MB while files to be stored are frequently larger than that in
+In valkey, maximum ~~key~~ value size is limited to 512MB while files to be stored are frequently larger than that in
 size.
 As such, a requirement of the solution to this problem is that values support a configurable key size.
 
