@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { ReadStream } from 'node:fs';
 import type { ReadableStream } from 'node:stream/web';
 import { inject, injectable } from 'tsyringe';
@@ -53,7 +54,7 @@ type StoredFileKeyPrefix = `file:${string}:`;
 type StoredFileMetadataKey = `${StoredFileKeyPrefix}metadata`;
 type StoredFileChunkKey = `${StoredFileKeyPrefix}${number}`;
 
-// assumptions: StorageBackend.get, StorageBackend.getBuffer never throws
+// assumptions: StorageBackend.get, StorageBackend.getBuffer, StorageBackend.set never throws
 
 @injectable()
 export class AppFileStorage implements FileStorage {
@@ -78,21 +79,73 @@ export class AppFileStorage implements FileStorage {
     }
 
     public async uploadFile(
-        _fileStream: ReadableStream<Uint8Array> | ReadStream,
+        fileStream: ReadableStream<Uint8Array> | ReadStream,
         fileName: string,
-        _chunkSize: number,
+        chunkSize: number,
         _parallel: number
     ): Promise<void> {
         const fileMetadataName = this.getFileMetadataKey(fileName);
 
-        // unhandled edge case: what if fileName already exists?
-        // for now, we don't need to clean stuff up, as we save the total chunk count
+        let totalSizeInBytes = 0;
+        let chunkIndex = 0;
+        let buffer = Buffer.alloc(0);
+        const fileHash = crypto.createHash('sha1');
 
-        // get file size
-        // chunk name = fileName:<chunkIndex>
+        // currently -- sequential
 
-        // upload fileMetadata
-        // process by chunks (in parallel or in sync)
+        if (fileStream instanceof ReadStream) {
+            // Handle Node.js ReadStream
+            for await (const chunk of fileStream) {
+                // chunk is already Buffer
+                fileHash.update(chunk);
+                totalSizeInBytes += chunk.length;
+
+                // always append to current buffer
+                buffer = Buffer.concat([buffer, chunk]);
+
+                // save chunks
+                while (buffer.length >= chunkSize) {
+                    const chunkName = this.getFileChunkKey(fileName, chunkIndex);
+                    // since newly added chunkSize is not guaranteed to be exactly the right size
+                    const chunkToStore = buffer.subarray(0, chunkSize);
+                    // save current buffer as a chunk
+                    await this.backend.set(chunkName, chunkToStore);
+                    // increment index
+                    chunkIndex++;
+                    // shift to next storable chunk in buffer
+                    buffer = buffer.subarray(chunkSize);
+                }
+            }
+            // store last chunk (remaning data)
+            if (buffer.length) {
+                const chunkName = this.getFileChunkKey(fileName, chunkIndex);
+                await this.backend.set(chunkName, buffer);
+                chunkIndex++;
+            }
+        } else {
+            // Handle Web ReadableStream
+            const reader = fileStream.getReader();
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = Buffer.from(value);
+                    // process chunk...
+                }
+            } finally {
+                reader.releaseLock();
+            }
+        }
+
+        // store metadata
+        const fileMetadata: FileMetadata = {
+            chunkCount: chunkIndex,
+            size: totalSizeInBytes,
+            checksum: fileHash.digest('hex'),
+            chunkSize,
+        };
+
+        await this.backend.set(fileMetadataName, JSON.stringify(fileMetadata));
     }
 
     public async downloadFile(fileName: string, _parallel: number): Promise<Buffer> {
