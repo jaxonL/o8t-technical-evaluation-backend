@@ -54,12 +54,28 @@ type StoredFileKeyPrefix = `file:${string}:`;
 type StoredFileMetadataKey = `${StoredFileKeyPrefix}metadata`;
 type StoredFileChunkKey = `${StoredFileKeyPrefix}${number}`;
 
+interface ProcessChunkParams {
+    /** hash for the processed chunks */
+    hash: crypto.Hash;
+    /** processed file size in bytes */
+    currentFileSize: number;
+    /** current processed buffer */
+    buffer: Buffer<ArrayBuffer>;
+    /** current chunk index */
+    index: number;
+    /** max chunk size in bytes */
+    chunkSize: number;
+    /** name of file */
+    fileName: string;
+}
+
 // assumptions: StorageBackend.get, StorageBackend.getBuffer, StorageBackend.set never throws
+// assumptions: file always has a non-empty name
 
 @injectable()
 export class AppFileStorage implements FileStorage {
     constructor(@inject(StorageBackendToken) private backend: StorageBackend) {
-        console.log('TODO: implement AppFileStorage', this.backend);
+        // console.log('TODO: implement AppFileStorage', this.backend);
     }
 
     private getFileKeyPrefix(fileName: string): StoredFileKeyPrefix {
@@ -76,6 +92,39 @@ export class AppFileStorage implements FileStorage {
             throw new Error('Chunk index must be non-negative.');
         }
         return `${this.getFileKeyPrefix(fileName)}${chunkIndex}`;
+    }
+
+    private async processChunk(
+        chunk: Buffer,
+        { hash, currentFileSize, buffer, chunkSize, index, fileName }: ProcessChunkParams
+    ): Promise<ProcessChunkParams> {
+        hash.update(chunk);
+        currentFileSize += chunk.length;
+
+        // always append to current buffer
+        buffer = Buffer.concat([buffer, chunk]);
+
+        // save chunks
+        while (buffer.length >= chunkSize) {
+            const chunkName = this.getFileChunkKey(fileName, index);
+            // since newly added chunkSize is not guaranteed to be exactly the right size
+            const chunkToStore = buffer.subarray(0, chunkSize);
+            // save current buffer as a chunk
+            await this.backend.set(chunkName, chunkToStore);
+            // increment index
+            index += 1;
+            // shift to next storable chunk in buffer
+            buffer = buffer.subarray(chunkSize);
+        }
+
+        return {
+            hash,
+            currentFileSize,
+            buffer,
+            chunkSize,
+            index,
+            fileName,
+        };
     }
 
     public async uploadFile(
@@ -97,24 +146,21 @@ export class AppFileStorage implements FileStorage {
             // Handle Node.js ReadStream
             for await (const chunk of fileStream) {
                 // chunk is already Buffer
-                fileHash.update(chunk);
-                totalSizeInBytes += chunk.length;
-
-                // always append to current buffer
-                buffer = Buffer.concat([buffer, chunk]);
-
-                // save chunks
-                while (buffer.length >= chunkSize) {
-                    const chunkName = this.getFileChunkKey(fileName, chunkIndex);
-                    // since newly added chunkSize is not guaranteed to be exactly the right size
-                    const chunkToStore = buffer.subarray(0, chunkSize);
-                    // save current buffer as a chunk
-                    await this.backend.set(chunkName, chunkToStore);
-                    // increment index
-                    chunkIndex++;
-                    // shift to next storable chunk in buffer
-                    buffer = buffer.subarray(chunkSize);
-                }
+                const {
+                    index,
+                    currentFileSize,
+                    buffer: updatedBuffer,
+                } = await this.processChunk(chunk, {
+                    hash: fileHash,
+                    index: chunkIndex,
+                    currentFileSize: totalSizeInBytes,
+                    buffer,
+                    chunkSize,
+                    fileName,
+                });
+                chunkIndex = index;
+                buffer = updatedBuffer;
+                totalSizeInBytes = currentFileSize;
             }
             // store last chunk (remaning data)
             if (buffer.length) {
@@ -128,9 +174,31 @@ export class AppFileStorage implements FileStorage {
             try {
                 while (true) {
                     const { done, value } = await reader.read();
-                    if (done) break;
+                    if (done) {
+                        // store last chunk (remaning data)
+                        if (buffer.length) {
+                            const chunkName = this.getFileChunkKey(fileName, chunkIndex);
+                            await this.backend.set(chunkName, buffer);
+                            chunkIndex++;
+                        }
+                        break;
+                    }
                     const chunk = Buffer.from(value);
-                    // process chunk...
+                    const {
+                        index,
+                        currentFileSize,
+                        buffer: updatedBuffer,
+                    } = await this.processChunk(chunk, {
+                        hash: fileHash,
+                        index: chunkIndex,
+                        currentFileSize: totalSizeInBytes,
+                        buffer,
+                        chunkSize,
+                        fileName,
+                    });
+                    chunkIndex = index;
+                    buffer = updatedBuffer;
+                    totalSizeInBytes = currentFileSize;
                 }
             } finally {
                 reader.releaseLock();
@@ -176,6 +244,7 @@ export class AppFileStorage implements FileStorage {
         const fullFile = Buffer.concat(resolvedChunks);
         // confirm not corrupted
         const computedChecksum = computeChecksum(fullFile);
+        // console.log(computedChecksum, fileMetadata.checksum)
         if (computedChecksum !== fileMetadata.checksum) {
             // TODO(integrity): throw specific error type
             throw new Error(`File ${fileName} is corrupted.`);

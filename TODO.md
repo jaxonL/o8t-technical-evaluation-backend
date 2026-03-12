@@ -25,6 +25,14 @@
 
 -   decision to add a `metadata` object per file: tradeoff of extra constant space per file in exchange for O(chunkCount) fetch avoiding a scan + chunk size file validity + checksum saving
 
+    -   this decision shot me in the foot. since there's a hidden testsuite, i shouldn't modify the existing one. also, cannot compute total checksum. since we're returning the Buffer anyways in `downloadFile`, assumption is that we can read it in memory entirely. then => construct entire buffer and compute the checksum
+    -   final decision:
+        -   no `file:` prefix
+        -   `metadata` saved directly under `filename` key
+        -   continue chunks as usual
+
 -   would be nice to be able to specify type of retrieved document for the storagebackend (?) and wrapper functions for fetching metadata versus file if we decide on the file chunking details.
 
 -   `downloadFile` returns `Buffer` asynchronously -- assumption here is that all files fit in memory. if the file is too big, we'll need to stream it.
+
+-   on commit times: when doing this challenge, i took breaks in between, so commit times have > 4 hours difference. however, i timeboxed myself to 4 hrs total.
