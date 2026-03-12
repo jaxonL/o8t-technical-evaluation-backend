@@ -95,8 +95,7 @@ export class AppFileStorage implements FileStorage {
 
     private getFileChunkKey(fileName: string, chunkIndex: number): StoredFileChunkKey {
         if (chunkIndex < 0) {
-            // TODO: use out of bounds error
-            throw new Error('Chunk index must be non-negative.');
+            throw new RangeError('Chunk index must be non-negative.');
         }
         return `${fileName}:${chunkIndex}`;
     }
