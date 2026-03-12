@@ -7,6 +7,7 @@ import { inject, injectable } from 'tsyringe';
 import { StorageBackend } from './storage-backend/storage-backend';
 import { StorageBackendToken } from '../ioc-tokens';
 import { computeChecksum, confirmNonNullChunks } from './helpers';
+import { ConcurrencyQueue } from './concurrency-queue';
 
 export interface FileStorage {
     /**
@@ -22,7 +23,7 @@ export interface FileStorage {
         fileStream: ReadableStream<Uint8Array> | ReadStream,
         fileName: string,
         chunkSize: number,
-        _parallel?: number
+        parallel?: number
     ): Promise<void>;
 
     /**
@@ -31,7 +32,7 @@ export interface FileStorage {
      * Note: parallel is a "bonus" feature that should control the number of parallel requests made to the
      * storage backend
      */
-    downloadFile(fileName: string, _parallel?: number): Promise<Buffer>;
+    downloadFile(fileName: string, parallel?: number): Promise<Buffer>;
 
     /**
      * List uploaded files is primarily used in unit tests and would be a method for debugging. Therefore, it
@@ -75,9 +76,7 @@ type StoredFileChunkKey = `${string}:${number}`;
 
 @injectable()
 export class AppFileStorage implements FileStorage {
-    constructor(@inject(StorageBackendToken) private backend: StorageBackend) {
-        // console.log('TODO: implement AppFileStorage', this.backend);
-    }
+    constructor(@inject(StorageBackendToken) private backend: StorageBackend) {}
 
     private getFileChunkKey(fileName: string, chunkIndex: number): StoredFileChunkKey {
         if (chunkIndex < 0) {
@@ -90,14 +89,15 @@ export class AppFileStorage implements FileStorage {
         fileStream: ReadableStream<Uint8Array> | ReadStream,
         fileName: string,
         chunkSize: number,
-        _parallel: number
+        parallel = 1
     ): Promise<void> {
         let totalSizeInBytes = 0;
         let chunkIndex = 0;
         let buffer = Buffer.alloc(0);
         const fileHash = crypto.createHash('sha1');
 
-        // TODO(parallel): currently -- sequential
+        const uploadQueue = new ConcurrencyQueue(parallel);
+        const uploadTasks = [];
 
         const nodeStream = fileStream instanceof ReadStream ? fileStream : Readable.fromWeb(fileStream);
         for await (const chunk of nodeStream) {
@@ -113,13 +113,16 @@ export class AppFileStorage implements FileStorage {
                 // since newly added chunkSize is not guaranteed to be exactly the right size
                 const chunkToStore = buffer.subarray(0, chunkSize);
                 // save current buffer as a chunk
-                await this.backend.set(chunkName, chunkToStore);
+                uploadTasks.push(uploadQueue.add(() => this.backend.set(chunkName, chunkToStore)));
                 // increment index
                 chunkIndex += 1;
                 // shift to next storable chunk in buffer
                 buffer = buffer.subarray(chunkSize);
             }
         }
+
+        await Promise.all(uploadTasks); // assuming nothing is thrown
+
         // store last chunk (remaning data)
         if (buffer.length) {
             const chunkName = this.getFileChunkKey(fileName, chunkIndex);
@@ -138,7 +141,7 @@ export class AppFileStorage implements FileStorage {
         await this.backend.set(fileName, JSON.stringify(fileMetadata));
     }
 
-    public async downloadFile(fileName: string, _parallel: number): Promise<Buffer> {
+    public async downloadFile(fileName: string, parallel = 1): Promise<Buffer> {
         const fileMetadataStr = await this.backend.get(fileName);
         if (!fileMetadataStr) {
             // file does not exist
@@ -147,12 +150,12 @@ export class AppFileStorage implements FileStorage {
 
         const fileMetadata = parseFileMetadata(fileMetadataStr);
 
-        // TODO(parallel): update to limit parallel requests
         const chunkPromises = [];
+        const downloadQueue = new ConcurrencyQueue(parallel);
         for (let i = 0; i < fileMetadata.chunkCount; i++) {
             const chunkName = this.getFileChunkKey(fileName, i);
             // TODO: optimise chunk corruption detection by failing early here
-            chunkPromises.push(this.backend.getBuffer(chunkName));
+            chunkPromises.push(downloadQueue.add(() => this.backend.getBuffer(chunkName)));
         }
 
         const resolvedChunks = await Promise.all(chunkPromises);
