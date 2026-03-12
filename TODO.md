@@ -13,7 +13,7 @@
 
 -   [ ] keep an eye out for improvements (API/interfaces + tradeoffs)
 -   [ ] ~~integrity check - common error~~ dropped due to time constraints
--   [ ] parallel request limit
+-   [x] parallel request limit
 -   [ ] dev ops work:
     -   [ ] add pre-commit hook (e.g.: husky) so `npm run autoformat` is run before a commit
 -   [ ] spend time to structure this doc better (implementation decision, additional improvements, edge case consideration)
@@ -45,8 +45,9 @@
     -   Mar 11: 4 hrs 9 min for the initial part
     -   Mar 12:
         -   spent 1 hr on tests (for previous case)
-        -   limiting self to 1 hour for the bonus parallel stage -- we'll see how far I get.
-            -   parallel tests: 40 min
+        -   spent 1 hr 40 min on
+            -   parallel tests: ~45 min
+            -   implementation ~55 min
 
 -   not sure what the `verifyChecksum` storage function is for... would not work with the current system (where the filename = metadata)
 
