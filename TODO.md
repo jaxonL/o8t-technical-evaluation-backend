@@ -25,7 +25,7 @@
 
 -   decision to add a `metadata` object per file: tradeoff of extra constant space per file in exchange for O(chunkCount) fetch avoiding a scan + chunk size file validity + checksum saving
 
-    -   this decision shot me in the foot. since there's a hidden testsuite, i shouldn't modify the existing one. also, cannot compute total checksum. since we're returning the Buffer anyways in `downloadFile`, assumption is that we can read it in memory entirely. then => construct entire buffer and compute the checksum
+    -   this decision shot me in the foot. since there's a hidden testsuite, i shouldn't modify the existing one. ~~also, cannot compute total checksum. since we're returning the Buffer anyways in `downloadFile`, assumption is that we can read it in memory entirely. then => construct entire buffer and compute the checksum~~
     -   final decision:
         -   no `file:` prefix
         -   `metadata` saved directly under `filename` key

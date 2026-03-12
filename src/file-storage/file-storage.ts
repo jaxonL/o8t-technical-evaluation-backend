@@ -50,9 +50,7 @@ interface FileMetadata {
     chunkSize: number;
 }
 
-type StoredFileKeyPrefix = `file:${string}:`;
-type StoredFileMetadataKey = `${StoredFileKeyPrefix}metadata`;
-type StoredFileChunkKey = `${StoredFileKeyPrefix}${number}`;
+type StoredFileChunkKey = `${string}:${number}`;
 
 interface ProcessChunkParams {
     /** hash for the processed chunks */
@@ -78,20 +76,12 @@ export class AppFileStorage implements FileStorage {
         // console.log('TODO: implement AppFileStorage', this.backend);
     }
 
-    private getFileKeyPrefix(fileName: string): StoredFileKeyPrefix {
-        return `file:${fileName}:`;
-    }
-
-    private getFileMetadataKey(fileName: string): StoredFileMetadataKey {
-        return `${this.getFileKeyPrefix(fileName)}metadata`;
-    }
-
     private getFileChunkKey(fileName: string, chunkIndex: number): StoredFileChunkKey {
         if (chunkIndex < 0) {
             // TODO: use out of bounds error
             throw new Error('Chunk index must be non-negative.');
         }
-        return `${this.getFileKeyPrefix(fileName)}${chunkIndex}`;
+        return `${fileName}:${chunkIndex}`;
     }
 
     private async processChunk(
@@ -133,8 +123,6 @@ export class AppFileStorage implements FileStorage {
         chunkSize: number,
         _parallel: number
     ): Promise<void> {
-        const fileMetadataName = this.getFileMetadataKey(fileName);
-
         let totalSizeInBytes = 0;
         let chunkIndex = 0;
         let buffer = Buffer.alloc(0);
@@ -213,12 +201,11 @@ export class AppFileStorage implements FileStorage {
             chunkSize,
         };
 
-        await this.backend.set(fileMetadataName, JSON.stringify(fileMetadata));
+        await this.backend.set(fileName, JSON.stringify(fileMetadata));
     }
 
     public async downloadFile(fileName: string, _parallel: number): Promise<Buffer> {
-        const fileMetadataName = this.getFileMetadataKey(fileName);
-        const fileMetadataStr = await this.backend.get(fileMetadataName);
+        const fileMetadataStr = await this.backend.get(fileName);
         if (!fileMetadataStr) {
             // file does not exist
             throw new Error(`File ${fileName} not found`);
@@ -244,7 +231,6 @@ export class AppFileStorage implements FileStorage {
         const fullFile = Buffer.concat(resolvedChunks);
         // confirm not corrupted
         const computedChecksum = computeChecksum(fullFile);
-        // console.log(computedChecksum, fileMetadata.checksum)
         if (computedChecksum !== fileMetadata.checksum) {
             // TODO(integrity): throw specific error type
             throw new Error(`File ${fileName} is corrupted.`);
@@ -253,6 +239,6 @@ export class AppFileStorage implements FileStorage {
     }
 
     public async listUploadedFiles(): Promise<string[]> {
-        return this.backend.keys('file:*');
+        return this.backend.keys('*');
     }
 }
