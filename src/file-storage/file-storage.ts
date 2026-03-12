@@ -50,6 +50,23 @@ interface FileMetadata {
     chunkSize: number;
 }
 
+/**
+ * type safe json parse function.
+ * would use something like zod if it was standard instead
+ */
+function parseFileMetadata(jsonStr: string): FileMetadata {
+    const data = JSON.parse(jsonStr);
+    if (
+        typeof data.size !== 'number' ||
+        typeof data.checksum !== 'string' ||
+        typeof data.chunkCount !== 'number' ||
+        typeof data.chunkSize !== 'number'
+    ) {
+        throw new Error('Invalid metadata format');
+    }
+    return data as FileMetadata;
+}
+
 type StoredFileChunkKey = `${string}:${number}`;
 
 interface ProcessChunkParams {
@@ -211,8 +228,7 @@ export class AppFileStorage implements FileStorage {
             throw new Error(`File ${fileName} not found`);
         }
 
-        // TODO: do this in a more type-safe way
-        const fileMetadata = JSON.parse(fileMetadataStr) as FileMetadata;
+        const fileMetadata = parseFileMetadata(fileMetadataStr);
 
         // TODO(parallel): update to limit parallel requests
         const chunkPromises = [];
