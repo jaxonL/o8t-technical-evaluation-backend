@@ -14,6 +14,7 @@
         "autoformat": "prettier --write --list-different ."
     },
     "devDependencies": {
+        "@faker-js/faker": "^10.3.0",
         "@hono/vite-build": "^1.2.1",
         "@hono/vite-dev-server": "^0.18.0",
         "@types/node": "20",
