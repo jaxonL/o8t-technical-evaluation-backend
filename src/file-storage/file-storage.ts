@@ -253,6 +253,8 @@ export class AppFileStorage implements FileStorage {
     }
 
     public async listUploadedFiles(): Promise<string[]> {
-        return this.backend.keys('*');
+        const allStorage = await this.backend.keys('*');
+        // avoid returning chunks
+        return allStorage.filter((key) => !key.match(/:\d+$/));
     }
 }
