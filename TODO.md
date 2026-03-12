@@ -46,5 +46,6 @@
     -   Mar 12:
         -   spent 1 hr on tests (for previous case)
         -   limiting self to 1 hour for the bonus parallel stage -- we'll see how far I get.
+            -   parallel tests: 40 min
 
 -   not sure what the `verifyChecksum` storage function is for... would not work with the current system (where the filename = metadata)
