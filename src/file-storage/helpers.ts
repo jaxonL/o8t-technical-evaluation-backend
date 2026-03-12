@@ -22,3 +22,8 @@ export function computeChecksum(data: BufferLike): string {
     const dataView = toDataView(data);
     return crypto.createHash('sha1').update(dataView).digest('hex');
 }
+
+/** checks that `chunks` represents an array with no null chunks */
+export function confirmNonNullChunks(chunks: (Buffer | null)[]): chunks is Buffer[] {
+    return chunks.every((chunk) => !!chunk);
+}
