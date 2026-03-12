@@ -43,6 +43,8 @@
 -   on commit times: when doing this challenge, I took breaks in between, so commit times have > 4 hours difference. however, I timeboxed myself to 4 hrs total.
 
     -   Mar 11: 4 hrs 9 min for the initial part
-    -   Mar 12: limiting self to 1 hour for the bonus parallel stage -- we'll see how far I get.
+    -   Mar 12:
+        -   spent 1 hr on tests (for previous case)
+        -   limiting self to 1 hour for the bonus parallel stage -- we'll see how far I get.
 
 -   not sure what the `verifyChecksum` storage function is for... would not work with the current system (where the filename = metadata)
