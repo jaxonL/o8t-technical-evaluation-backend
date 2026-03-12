@@ -1,8 +1,10 @@
 import { describe, it, beforeEach } from 'vitest';
 import { ReadableStream } from 'node:stream/web';
+import { faker } from '@faker-js/faker';
 import { AppFileStorage, FileStorage } from './file-storage';
 import { StorageBackend } from './storage-backend/storage-backend';
 import { TestStorageBackend } from './storage-backend/test-backend';
+import { InstrumentedTestStorageBackend } from './storage-backend/instrumented-test-backend';
 
 function* stringToByteIterable(str: string, chunkSize: number): Generator<Uint8Array, void, undefined> {
     const encoder = new TextEncoder();
@@ -222,5 +224,67 @@ describe('FileStorage', () => {
         await expect(fileStorage.downloadFile('nonExistentFile.txt')).rejects.toThrow(
             /File nonExistentFile.txt not found/
         );
+    });
+
+    describe('parallel check', () => {
+        let fileContent: string;
+        let fileSize: number;
+        let fileName: string;
+        let chunkSize: number;
+        let streamSize: number;
+        let instrumentedBackend: InstrumentedTestStorageBackend;
+
+        beforeEach(async () => {
+            instrumentedBackend = new InstrumentedTestStorageBackend(50);
+            fileStorage = new AppFileStorage(instrumentedBackend);
+            chunkSize = faker.number.int({ min: 20, max: 512 });
+            streamSize = faker.number.int({ min: 2, max: chunkSize / 2 });
+            // times 5 to ensure at least some testing of parallelism
+            fileSize = faker.number.int({ min: chunkSize * 5, max: chunkSize * 20 });
+            fileContent = faker.string.alphanumeric(fileSize);
+            fileName = faker.system.commonFileName('txt');
+        });
+
+        it('should upload the file sequentially when parallel is not provided (parallel = 1)', async ({
+            expect,
+        }) => {
+            const fileReadable = await stringToReadableStream(fileContent, streamSize);
+            // Upload the file
+            await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+            expect(instrumentedBackend.hadConcurrentRequest).toBe(false);
+            expect(instrumentedBackend.maxConcurrentRequests).toBe(1);
+        });
+
+        it('should upload the file respecting parallel count', async ({ expect }) => {
+            const fileReadable = await stringToReadableStream(fileContent, streamSize);
+            // Upload the file
+            await fileStorage.uploadFile(fileReadable, fileName, chunkSize, 3);
+            expect(instrumentedBackend.hadConcurrentRequest).toBe(true);
+            expect(instrumentedBackend.maxConcurrentRequests).toBeLessThanOrEqual(3);
+        });
+
+        it('should download the file sequentially when parallel is not provided (parallel = 1)', async ({
+            expect,
+        }) => {
+            const fileReadable = await stringToReadableStream(fileContent);
+            // Upload the file
+            await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+            instrumentedBackend.reset();
+
+            await fileStorage.downloadFile(fileName);
+            expect(instrumentedBackend.hadConcurrentRequest).toBe(false);
+            expect(instrumentedBackend.maxConcurrentRequests).toBe(1);
+        });
+
+        it('should download the file respecting parallel count', async ({ expect }) => {
+            const fileReadable = await stringToReadableStream(fileContent);
+            // Upload the file
+            await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+            instrumentedBackend.reset();
+
+            await fileStorage.downloadFile(fileName);
+            expect(instrumentedBackend.hadConcurrentRequest).toBe(true);
+            expect(instrumentedBackend.maxConcurrentRequests).toBe(1);
+        });
     });
 });

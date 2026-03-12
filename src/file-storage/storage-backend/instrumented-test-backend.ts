@@ -17,7 +17,7 @@ export class InstrumentedTestStorageBackend extends TestStorageBackend {
 
     /**
      * whether the backend served concurrent requests
-     * 
+     *
      * since we only check if maxConcurrentRequests <= parallel param in the tests,
      * we need to see if concurrency was actually used when parallel > 1 (otherwise we
      * may get a false positive for maxConcurrentRequests = 1 and parallel > 1)
