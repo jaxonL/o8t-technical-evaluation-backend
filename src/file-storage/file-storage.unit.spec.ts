@@ -28,6 +28,19 @@ async function stringToReadableStream(
     });
 }
 
+/** helper to get chunks for the file */
+async function getChunks(
+    backend: StorageBackend,
+    fileName: string,
+    expectedChunks: number
+): Promise<(Buffer | null)[]> {
+    const chunkPromises = [];
+    for (let i = 0; i < expectedChunks; i++) {
+        chunkPromises.push(backend.getBuffer(`${fileName}:${i}`));
+    }
+    return Promise.all(chunkPromises);
+}
+
 describe('FileStorage', () => {
     let backend: StorageBackend;
     let fileStorage: FileStorage;
@@ -47,6 +60,82 @@ describe('FileStorage', () => {
 
         const uploadedFiles = await fileStorage.listUploadedFiles();
         expect(uploadedFiles).toContain(fileName);
+
+        // expecting only 1 chunk
+        const chunks = await getChunks(backend, fileName, 1);
+        expect(chunks).toHaveLength(1);
+        expect(chunks[0]?.length).toEqual(fileContent.length);
+    });
+
+    it('should chunk a file properly when stream chunk size matches upload chunk size', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 8;
+
+        const fileContent = 'This is a test file for abstract testing'; // 1 char = 1 byte
+        const expectedChunks = Math.ceil(fileContent.length / chunkSize);
+        const fileReadable = await stringToReadableStream(fileContent, chunkSize);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+
+        const uploadedFiles = await fileStorage.listUploadedFiles();
+        expect(uploadedFiles).toContain(fileName);
+        const chunks = await getChunks(backend, fileName, expectedChunks);
+        expect(chunks).toHaveLength(expectedChunks);
+        for (let i = 0; i < chunks.length - 1; i++) {
+            expect(chunks[i]?.length).toEqual(chunkSize);
+        }
+        // last chunk
+        expect(chunks[chunks.length - 1]?.length).toBeLessThanOrEqual(chunkSize);
+    });
+
+    it('should chunk a file properly when stream chunk size is smaller than upload chunk size', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 8;
+
+        const fileContent = 'This is a test file for abstract testing';
+        const expectedChunks = Math.ceil(fileContent.length / chunkSize);
+        const fileReadable = await stringToReadableStream(fileContent, 3);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+
+        const uploadedFiles = await fileStorage.listUploadedFiles();
+        expect(uploadedFiles).toContain(fileName);
+
+        const chunks = await getChunks(backend, fileName, expectedChunks);
+        expect(chunks).toHaveLength(expectedChunks);
+        for (let i = 0; i < chunks.length - 1; i++) {
+            expect(chunks[i]?.length).toEqual(chunkSize);
+        }
+        // last chunk
+        expect(chunks[chunks.length - 1]?.length).toBeLessThanOrEqual(chunkSize);
+    });
+
+    it('should chunk a file properly when stream chunk size is bigger than upload chunk size', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 3;
+
+        const fileContent = 'This is a test file for abstract testing';
+        const expectedChunks = Math.ceil(fileContent.length / chunkSize);
+        const fileReadable = await stringToReadableStream(fileContent, 7);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+
+        const uploadedFiles = await fileStorage.listUploadedFiles();
+        expect(uploadedFiles).toContain(fileName);
+
+        const chunks = await getChunks(backend, fileName, expectedChunks);
+        expect(chunks).toHaveLength(expectedChunks);
+        for (let i = 0; i < chunks.length - 1; i++) {
+            expect(chunks[i]?.length).toEqual(chunkSize);
+        }
+        // last chunk
+        expect(chunks[chunks.length - 1]?.length).toBeLessThanOrEqual(chunkSize);
     });
 
     it('should download a previously uploaded file and match its content', async ({ expect }) => {
@@ -55,6 +144,60 @@ describe('FileStorage', () => {
         const fileReadable = await stringToReadableStream(fileContent);
         // Upload the file
         await fileStorage.uploadFile(fileReadable, fileName, 256);
+
+        // Download the file to a new location
+        const downloadedBuffer = await fileStorage.downloadFile('testFile.txt');
+        const downloadedContent = downloadedBuffer.toString('utf8');
+
+        expect(downloadedContent).toBe(fileContent);
+    });
+
+    it('should download a previously uploaded and chunked file (stream chunk size matches upload chunk size)', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 8;
+
+        const fileContent = 'This is a test file for download functionality.'; // 1 char = 1 byte
+        const fileReadable = await stringToReadableStream(fileContent, chunkSize);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+
+        // Download the file to a new location
+        const downloadedBuffer = await fileStorage.downloadFile('testFile.txt');
+        const downloadedContent = downloadedBuffer.toString('utf8');
+
+        expect(downloadedContent).toBe(fileContent);
+    });
+
+    it('should download a previously uploaded and chunked file (stream chunk size smaller than upload chunk size)', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 8;
+
+        const fileContent = 'This is a test file for download functionality.'; // 1 char = 1 byte
+        const fileReadable = await stringToReadableStream(fileContent, 3);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
+
+        // Download the file to a new location
+        const downloadedBuffer = await fileStorage.downloadFile('testFile.txt');
+        const downloadedContent = downloadedBuffer.toString('utf8');
+
+        expect(downloadedContent).toBe(fileContent);
+    });
+
+    it('should download a previously uploaded and chunked file (stream chunk size larger than upload chunk size)', async ({
+        expect,
+    }) => {
+        const fileName = 'testFile.txt';
+        const chunkSize = 4;
+
+        const fileContent = 'This is a test file for download functionality.'; // 1 char = 1 byte
+        const fileReadable = await stringToReadableStream(fileContent, 7);
+
+        await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
 
         // Download the file to a new location
         const downloadedBuffer = await fileStorage.downloadFile('testFile.txt');
