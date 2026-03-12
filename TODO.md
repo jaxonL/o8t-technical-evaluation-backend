@@ -49,3 +49,11 @@
             -   parallel tests: 40 min
 
 -   not sure what the `verifyChecksum` storage function is for... would not work with the current system (where the filename = metadata)
+
+-   on `parallel` => that would be more easily controlled by the storage backend API instead of the file storage API
+    -   easier way to implement: have a "max" array of elements equal to `parallel` (a batched approach), and if we hit that, we await all, then save a new set of requests to kick off. downside: not leveraging `parallel` to the max, as all X requests need to have been finished before the next batch of X can be started.
+    -   what needs to be sequential:
+        -   in upload: hash generation, chunk reading, chunk index update (size update doesn't need to be sequential).
+        -   in download: reassembling the chunks (after all have been read). chunk index/name creation can be done upfront.
+    -   going to go with a queue system, to fully leverage concurrency.
+    -   might need a way to reference a batch of jobs, so that the upload can wait for the entirety of the file to be uploaded (same with download)
