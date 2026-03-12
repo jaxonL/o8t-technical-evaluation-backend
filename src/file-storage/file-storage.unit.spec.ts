@@ -282,9 +282,9 @@ describe('FileStorage', () => {
             await fileStorage.uploadFile(fileReadable, fileName, chunkSize);
             instrumentedBackend.reset();
 
-            await fileStorage.downloadFile(fileName);
+            await fileStorage.downloadFile(fileName, 3);
             expect(instrumentedBackend.hadConcurrentRequest).toBe(true);
-            expect(instrumentedBackend.maxConcurrentRequests).toBe(1);
+            expect(instrumentedBackend.maxConcurrentRequests).toBe(3);
         });
     });
 });
