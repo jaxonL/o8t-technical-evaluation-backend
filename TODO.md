@@ -36,3 +36,5 @@
 -   `downloadFile` returns `Buffer` asynchronously -- assumption here is that all files fit in memory. if the file is too big, we'll need to stream it.
 
 -   on commit times: when doing this challenge, i took breaks in between, so commit times have > 4 hours difference. however, i timeboxed myself to 4 hrs total.
+
+-   not sure what the `verifyChecksum` storage function is for... would not work with the current system (where the filename = metadata)
