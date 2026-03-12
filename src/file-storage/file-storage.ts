@@ -240,16 +240,14 @@ export class AppFileStorage implements FileStorage {
 
         const resolvedChunks = await Promise.all(chunkPromises);
         if (!confirmNonNullChunks(resolvedChunks)) {
-            // TODO(integrity): throw specific error type
-            throw new Error(`File ${fileName} is corrupted.`);
+            throw new Error(`File ${fileName} is corrupted -- null chunks detected.`);
         }
         // reconstruct the buffer only if chunk exists
         const fullFile = Buffer.concat(resolvedChunks);
         // confirm not corrupted
         const computedChecksum = computeChecksum(fullFile);
         if (computedChecksum !== fileMetadata.checksum) {
-            // TODO(integrity): throw specific error type
-            throw new Error(`File ${fileName} is corrupted.`);
+            throw new Error(`File ${fileName} is corrupted -- differing checksums.`);
         }
         return fullFile;
     }
